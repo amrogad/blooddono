@@ -2,7 +2,7 @@ name: Keep Supabase awake
 
 on:
   schedule:
-    - cron: '0 6 * * 1,4'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,12 +14,13 @@ jobs:
     steps:
       - name: Query the database
         run: |
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --retry-delay 20 \
             "${{ secrets.VITE_SUPABASE_URL }}/rest/v1/blogs?select=id&limit=1" \
             -H "apikey: ${{ secrets.VITE_SUPABASE_ANON_KEY }}" \
             -H "Authorization: Bearer ${{ secrets.VITE_SUPABASE_ANON_KEY }}"
 
       - name: Keep this workflow from going stale
+        if: always()
         run: |
           curl --fail --silent --show-error -X PUT \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/keep-alive.yml/enable" \
