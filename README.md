@@ -17,7 +17,7 @@ It answers eligibility questions too, and for availability like "who can donate 
 - `find_compatible_donors` looks up real availability by blood-type compatibility and city, and sends the model only aggregated counts, never donor names or photos
 - `draft_donation_request` returns a validated draft; only your confirmation turns it into a row
 
-The assistant has its own 19-case eval. An early 40% score exposed a real compatibility mistake, so I moved the compatibility rules out of the model's prompt and into the same source of truth the app uses.
+The assistant has its own 24-case eval. An early 40% score exposed a real compatibility mistake, so I moved the compatibility rules out of the model's prompt and into the same source of truth the app uses.
 
 ## Also here
 
