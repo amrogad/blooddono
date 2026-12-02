@@ -6,6 +6,7 @@ import { askAssistant } from '../services/assistantService';
 
 vi.mock('../services/assistantService', () => ({
   askAssistant: vi.fn(),
+  DAILY_LIMIT: 'daily_limit_reached',
 }));
 
 vi.mock('../services/donationService', () => ({
@@ -96,6 +97,20 @@ describe('AssistantBubble', () => {
     expect(await screen.findByText('Something went wrong. Try again.')).toBeInTheDocument();
   });
 
+  it('says the daily limit is reached instead of asking for a retry that will fail', async () => {
+    askAssistant.mockRejectedValue(new Error('daily_limit_reached'));
+    const user = userEvent.setup();
+    renderWithProviders(<AssistantBubble />);
+    await openPanel(user);
+
+    await user.click(screen.getByText('What should I eat before donating?'));
+
+    expect(
+      await screen.findByText("You've used today's questions for the assistant. Try again tomorrow."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong. Try again.')).not.toBeInTheDocument();
+  });
+
   it('renders markdown emphasis instead of printing the asterisks', async () => {
     askAssistant.mockResolvedValue({
       reply: 'There are **3 donors** in Nasr City. *Not medical advice.*',
@@ -111,6 +126,28 @@ describe('AssistantBubble', () => {
     expect(screen.getByText('3 donors').tagName).toBe('STRONG');
     expect(screen.getByText('Not medical advice.').tagName).toBe('EM');
     expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument();
+  });
+
+  it('splits a long reply into paragraphs and lists instead of one block', async () => {
+    askAssistant.mockResolvedValue({
+      reply:
+        'I need a few details:\n\n1. Patient name.  \n\n2. **Blood group**.  \n\n- Hospital\n- City\n\nThen I can draft it.',
+      toolsUsed: [],
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<AssistantBubble />);
+    await openPanel(user);
+
+    await user.click(screen.getByText('What should I eat before donating?'));
+
+    const [numbered, bulleted] = await screen.findAllByRole('list');
+    expect(numbered.tagName).toBe('OL');
+    expect(numbered.querySelectorAll('li')).toHaveLength(2);
+    expect(screen.getByText('Blood group').tagName).toBe('STRONG');
+    expect(bulleted.tagName).toBe('UL');
+    expect(screen.getByText('Hospital').tagName).toBe('LI');
+    expect(screen.getByText('I need a few details:').tagName).toBe('P');
+    expect(screen.getByText('Then I can draft it.').tagName).toBe('P');
   });
 
   it('renders a draft as a card to confirm, not as text in the bubble', async () => {

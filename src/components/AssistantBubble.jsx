@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 import { LuArrowUp, LuDatabase, LuMessageCircle, LuX } from 'react-icons/lu';
 import RequestDraftCard from './RequestDraftCard';
-import { askAssistant } from '../services/assistantService';
+import { askAssistant, DAILY_LIMIT } from '../services/assistantService';
 
 // The model answers in markdown whatever the prompt asks, so replies were
 // rendering with literal ** around the donor counts. Only bold and italic ever
 // show up in practice, which is little enough to split by hand rather than pull
 // in a markdown renderer and its escaping rules for four characters.
-const formatReply = (text) =>
+const formatInline = (text) =>
   text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g).map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return <strong key={i}>{part.slice(2, -2)}</strong>;
@@ -18,6 +18,60 @@ const formatReply = (text) =>
       return <em key={i}>{part.slice(1, -1)}</em>;
     }
     return part;
+  });
+
+// Asked what a request needs, the model answers with a numbered list, and
+// without this the whole thing ran together as one wall of text.
+const LIST_ITEM = /^(?:[-*•]|(\d+)[.)])\s+(.*)$/;
+
+const toBlocks = (text) => {
+  const blocks = [];
+  let current = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) {
+      // Models often leave a blank line between list items, so only a
+      // paragraph ends at one.
+      if (current?.type === 'p') current = null;
+      continue;
+    }
+    const item = line.match(LIST_ITEM);
+    const type = item ? (item[1] ? 'ol' : 'ul') : 'p';
+    if (current?.type !== type) {
+      current = { type, start: item?.[1], lines: [] };
+      blocks.push(current);
+    }
+    current.lines.push(item ? item[2] : line);
+  }
+  return blocks;
+};
+
+const formatReply = (text) =>
+  toBlocks(text).map((block, i) => {
+    if (block.type === 'p') {
+      return (
+        <p key={i}>
+          {block.lines.map((line, j) => (
+            <Fragment key={j}>
+              {j > 0 && <br />}
+              {formatInline(line)}
+            </Fragment>
+          ))}
+        </p>
+      );
+    }
+    const List = block.type;
+    return (
+      <List
+        key={i}
+        start={block.start}
+        className={`space-y-1 ps-5 ${List === 'ol' ? 'list-decimal' : 'list-disc'}`}
+      >
+        {block.lines.map((line, j) => (
+          <li key={j}>{formatInline(line)}</li>
+        ))}
+      </List>
+    );
   });
 
 const AssistantBubble = () => {
@@ -74,11 +128,9 @@ const AssistantBubble = () => {
           draft: data.draft ?? null,
         },
       ]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', text: t('assistant.error'), failed: true },
-      ]);
+    } catch (err) {
+      const text = t(err?.message === DAILY_LIMIT ? 'assistant.limit' : 'assistant.error');
+      setMessages((prev) => [...prev, { role: 'assistant', text, failed: true }]);
     } finally {
       setLoading(false);
     }
@@ -149,7 +201,11 @@ const AssistantBubble = () => {
                   : 'self-start border border-line bg-surface text-body'
               }`}
             >
-              {message.role === 'assistant' ? formatReply(message.text) : message.text}
+              {message.role === 'assistant' ? (
+                <div className="space-y-2">{formatReply(message.text)}</div>
+              ) : (
+                message.text
+              )}
               {message.usedTool && (
                 <span className="mt-2 flex items-center gap-1.5 text-[11.5px] font-medium text-muted">
                   <LuDatabase size={12} />

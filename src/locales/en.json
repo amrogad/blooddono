@@ -219,6 +219,7 @@
     "sendA11y": "Send message",
     "checkedDatabase": "Checked the donor database",
     "error": "Something went wrong. Try again.",
+    "limit": "You've used today's questions for the assistant. Try again tomorrow.",
     "chips": [
       "I got a tattoo 2 weeks ago, can I donate?",
       "I take blood pressure meds, am I eligible?",
